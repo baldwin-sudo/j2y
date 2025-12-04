@@ -87,7 +87,21 @@ fn test_empty_string() {
 }
 
 #[test]
-fn test_string_with_numbers() {
+fn test_string_with_numbers1() {
+    let result = tokenize("\"123abc\"").unwrap();
+    assert_eq!(result.len(), 1);
+
+    assert!(matches!(&result[0].token, Token::StringValue(s) if s == "123abc"));
+}
+
+#[test]
+fn test_string_with_numbers2() {
+    let result = tokenize("123abc");
+
+    assert!(result.is_err());
+}
+#[test]
+fn test_string_with_numbers3() {
     let result = tokenize("\"abc123\"").unwrap();
     assert_eq!(result.len(), 1);
 
