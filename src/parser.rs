@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::lexer::{Token, TokenWithPos};
-
+#[derive(Debug)]
 pub enum JsonValue {
     String(String),
     Bool(bool),
@@ -34,31 +34,30 @@ impl Parser {
         }
     }
 
-    fn expect(&mut self, expected: Token) -> Result<(), Box<dyn std::error::Error>> {
-        if std::mem::discriminant(self.curr_token()) == std::mem::discriminant(&expected) {
-            self.advance();
-            Ok(())
-        } else {
-            Err(format!("Expected {:?}, got {:?}", expected, self.curr_token()).into())
+    pub fn parse(&mut self) -> Result<JsonValue, Box<dyn std::error::Error>> {
+        let value = self.parse_value()?;
+
+        // After parsing the root value, we should be at EOF
+        self.advance();
+        if !matches!(self.curr_token(), Token::EOF) {
+            return Err(format!("Expected EOF, but found: {:?}", self.curr_token()).into());
         }
+
+        Ok(value)
     }
 
-    pub fn parse(&mut self) -> Result<JsonValue, Box<dyn std::error::Error>> {
-        self.parse_value()
-    }
     fn parse_value(&mut self) -> Result<JsonValue, Box<dyn std::error::Error>> {
         let token = self.curr_token();
         match token {
             Token::LeftBracket => self.parse_object(),
             Token::LeftSquare => self.parse_array(),
             Token::StringValue(string) => {
-                let value = JsonValue::String(string);
+                let value = JsonValue::String(string.to_string());
                 self.advance();
                 Ok(value)
             }
-
             Token::Number(n) => {
-                let value = JsonValue::Number(10);
+                let value = JsonValue::Number(n.parse::<f64>()?);
                 self.advance();
                 Ok(value)
             }
@@ -68,37 +67,103 @@ impl Parser {
                 Ok(value)
             }
             Token::Bool(b) => {
-                let value = JsonValue::Bool(b);
+                let value = JsonValue::Bool(*b);
                 self.advance();
                 Ok(value)
             }
+            Token::EOF => Err("Unexpected EOF while parsing value".into()),
             _ => Err(format!("Unexpected token: {:?}", self.curr_token()).into()),
         }
     }
 
     fn parse_object(&mut self) -> Result<JsonValue, Box<dyn std::error::Error>> {
-        // loop :
-        // find key
-        // find its json value
-        // if there is a comma redo
-        // else return the object
-        let map: HashMap<String, JsonValue> = HashMap::new();
+        let mut map: HashMap<String, JsonValue> = HashMap::new();
         self.advance();
-        match self.curr_token() {
-            Token::StringValue(s) => {
-                self.advance();
-                if self.curr_token() != Token::Colon {
-                    return Err(format!("expected : Colon ;got {:?}", self.curr_token()).into());
+
+        loop {
+            // expect the key
+            let key = match self.curr_token() {
+                Token::StringValue(s) => {
+                    let k = s.clone();
+                    self.advance();
+                    k
                 }
-                let value = self.parse_value()?;
-                map.insert(s, value);
+                Token::RightBracket => {
+                    // handle empty object
+                    break;
+                }
+                Token::EOF => {
+                    return Err("Unexpected EOF in object, expected key or '}'".into());
+                }
+                _ => return Err(format!("expected key; got: {:?}", self.curr_token()).into()),
+            };
+
+            // Expect colon
+            if !matches!(self.curr_token(), Token::Colon) {
+                return Err(format!("expected ':'; got: {:?}", self.curr_token()).into());
             }
-            _ => Err(format!("expected key ;got : {:?}", self.curr_token()).into()),
+            self.advance();
+
+            // expect value
+            let value = self.parse_value()?;
+            map.insert(key, value);
+
+            // Check for comma or end
+            match self.curr_token() {
+                Token::Comma => {
+                    self.advance();
+                    // Continue to next key-value pair
+                }
+                Token::RightBracket => {
+                    self.advance();
+                    break;
+                }
+                Token::EOF => {
+                    return Err("Unexpected EOF in object, expected ',' or '}'".into());
+                }
+                _ => {
+                    return Err(
+                        format!("expected ',' or '}}'; got: {:?}", self.curr_token()).into(),
+                    );
+                }
+            }
         }
-        return JsonValue::Object(map);
+
+        Ok(JsonValue::Object(map))
     }
 
     fn parse_array(&mut self) -> Result<JsonValue, Box<dyn std::error::Error>> {
-        todo!()
+        let mut array: Vec<JsonValue> = Vec::new();
+        self.advance();
+
+        if matches!(self.curr_token(), Token::RightSquare) {
+            self.advance();
+            return Ok(JsonValue::Array(array));
+        }
+
+        loop {
+            let value = self.parse_value()?;
+            array.push(value);
+
+            // expect a comma or ]
+            match self.curr_token() {
+                Token::Comma => {
+                    self.advance();
+                    // Continue to next value
+                }
+                Token::RightSquare => {
+                    self.advance();
+                    break;
+                }
+                Token::EOF => {
+                    return Err("Unexpected EOF in array, expected ',' or ']'".into());
+                }
+                _ => {
+                    return Err(format!("expected ',' or ']'; got: {:?}", self.curr_token()).into());
+                }
+            }
+        }
+
+        Ok(JsonValue::Array(array))
     }
 }

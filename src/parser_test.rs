@@ -126,13 +126,13 @@ fn test_parse_object_with_multiple_keys() {
     ];
     let mut parser = Parser::new(tokens);
     let result = parser.parse().unwrap();
+    println!("object with multiple keys {:?}", result);
     assert!(matches!(&result, JsonValue::Object(m) if {
         m.len() == 2 &&
         m.get("name").map_or(false, |v| matches!(v, JsonValue::String(s) if s == "John")) &&
         m.get("age").map_or(false, |v| matches!(v, JsonValue::Number(n) if *n == 30.0))
     }));
 }
-
 #[test]
 fn test_parse_object_with_boolean() {
     let tokens = vec![
@@ -299,4 +299,192 @@ fn test_error_invalid_token() {
     }];
     let mut parser = Parser::new(tokens);
     assert!(parser.parse().is_err());
+}
+#[test]
+fn test_parse_complex_nested_structure() {
+    // JSON: {"name":"Alice","age":28,"active":true,"score":98.5,"data":null,"tags":["rust","parser","json"],"metadata":{"version":"1.0","author":"developer"}}
+    let tokens = vec![
+        // Opening brace
+        TokenWithPos {
+            token: Token::LeftBracket,
+        },
+        // "name": "Alice"
+        TokenWithPos {
+            token: Token::StringValue("name".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos {
+            token: Token::StringValue("Alice".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        // "age": 28
+        TokenWithPos {
+            token: Token::StringValue("age".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos {
+            token: Token::Number("28".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        // "active": true
+        TokenWithPos {
+            token: Token::StringValue("active".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos {
+            token: Token::Bool(true),
+        },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        // "score": 98.5
+        TokenWithPos {
+            token: Token::StringValue("score".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos {
+            token: Token::Number("98.5".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        // "data": null
+        TokenWithPos {
+            token: Token::StringValue("data".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos { token: Token::Null },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        // "tags": ["rust", "parser", "json"]
+        TokenWithPos {
+            token: Token::StringValue("tags".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos {
+            token: Token::LeftSquare,
+        },
+        TokenWithPos {
+            token: Token::StringValue("rust".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        TokenWithPos {
+            token: Token::StringValue("parser".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        TokenWithPos {
+            token: Token::StringValue("json".to_string()),
+        },
+        TokenWithPos {
+            token: Token::RightSquare,
+        },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        // "metadata": {"version": "1.0", "author": "developer"}
+        TokenWithPos {
+            token: Token::StringValue("metadata".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos {
+            token: Token::LeftBracket,
+        },
+        TokenWithPos {
+            token: Token::StringValue("version".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos {
+            token: Token::StringValue("1.0".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Comma,
+        },
+        TokenWithPos {
+            token: Token::StringValue("author".to_string()),
+        },
+        TokenWithPos {
+            token: Token::Colon,
+        },
+        TokenWithPos {
+            token: Token::StringValue("developer".to_string()),
+        },
+        TokenWithPos {
+            token: Token::RightBracket,
+        },
+        // Closing brace
+        TokenWithPos {
+            token: Token::RightBracket,
+        },
+    ];
+
+    let mut parser = Parser::new(tokens);
+    let result = parser.parse().unwrap();
+
+    // Verify the structure
+    assert!(matches!(&result, JsonValue::Object(m) if {
+        // Check name (string)
+        let has_name = m.get("name")
+            .map_or(false, |v| matches!(v, JsonValue::String(s) if s == "Alice"));
+
+        // Check age (number)
+        let has_age = m.get("age")
+            .map_or(false, |v| matches!(v, JsonValue::Number(n) if *n == 28.0));
+
+        // Check active (bool)
+        let has_active = m.get("active")
+            .map_or(false, |v| matches!(v, JsonValue::Bool(true)));
+
+        // Check score (float)
+        let has_score = m.get("score")
+            .map_or(false, |v| matches!(v, JsonValue::Number(n) if *n == 98.5));
+
+        // Check data (null)
+        let has_data = m.get("data")
+            .map_or(false, |v| matches!(v, JsonValue::Null));
+
+        // Check tags (array of strings)
+        let has_tags = m.get("tags")
+            .map_or(false, |v| matches!(v, JsonValue::Array(arr) if {
+                arr.len() == 3 &&
+                matches!(arr[0], JsonValue::String(ref s) if s == "rust") &&
+                matches!(arr[1], JsonValue::String(ref s) if s == "parser") &&
+                matches!(arr[2], JsonValue::String(ref s) if s == "json")
+            }));
+
+        // Check metadata (nested object)
+        let has_metadata = m.get("metadata")
+            .map_or(false, |v| matches!(v, JsonValue::Object(meta) if {
+                meta.get("version")
+                    .map_or(false, |v| matches!(v, JsonValue::String(s) if s == "1.0")) &&
+                meta.get("author")
+                    .map_or(false, |v| matches!(v, JsonValue::String(s) if s == "developer"))
+            }));
+
+        has_name && has_age && has_active && has_score && has_data && has_tags && has_metadata
+    }));
 }
