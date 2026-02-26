@@ -13,4 +13,6 @@ array = "[" (value ("," value)*)? "]"
  2. if { parse a json object .
  3. if [ parse an array .
  4. else parse a primitive ( string number null ,treu false ) 
-
+### Future :
+-- fix typos
+-- handle errors gracefully
